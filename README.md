@@ -35,7 +35,7 @@ flowchart LR
 2. The server accepts only plausible readings, then calculates the AQI estimate and commute emissions with normal
    code. It can't prove where readings came from, but altered ones affect only that visitor's own advice.
 3. Gemini must return JSON that matches a Zod schema. The server checks it again before showing it.
-4. If the first Gemini model is unavailable or returns an invalid answer, the server tries the second one.
+4. If the first Gemini model is unavailable, or returns an invalid answer or the wrong script, the server tries the second one.
 
 ### Prompt design
 
