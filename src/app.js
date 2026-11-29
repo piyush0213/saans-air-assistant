@@ -70,8 +70,9 @@ export function createApp({ config, generate, limits = {} }) {
   app.use(helmet({ contentSecurityPolicy: { useDefaults: false, ...CONTENT_SECURITY_POLICY } }));
   app.use(compression());
   app.get('/healthz', (_req, res) => res.json({ status: 'ok' }));
-  app.use(express.static(PUBLIC_DIR, { maxAge: '5m' }));
-  app.use('/shared', express.static(SHARED_DIR, { maxAge: '5m' }));
+  // Browsers check for changes each time (with ETags), so a release never mixes old and new files.
+  app.use(express.static(PUBLIC_DIR));
+  app.use('/shared', express.static(SHARED_DIR));
 
   app.use('/api', createLimiter(MINUTE, limits.apiPerMinute ?? 60), (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
