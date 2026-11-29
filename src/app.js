@@ -4,13 +4,13 @@ import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { ZodError } from 'zod';
-import { AppError } from './lib/errors.js';
-import { airQuerySchema, askRequestSchema, placeQuerySchema, planRequestSchema } from './schemas.js';
+import { AppError } from '../shared/errors.js';
+import { askRequestSchema, planRequestSchema } from './schemas.js';
 import { createAssistant } from './services/assistant.js';
 import { createGemini } from './services/gemini.js';
-import { createOpenMeteo } from './services/open-meteo.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../public', import.meta.url));
+const SHARED_DIR = fileURLToPath(new URL('../shared', import.meta.url));
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
@@ -19,7 +19,7 @@ const CONTENT_SECURITY_POLICY = {
     defaultSrc: ["'self'"],
     scriptSrc: ["'self'"],
     styleSrc: ["'self'"],
-    connectSrc: ["'self'"],
+    connectSrc: ["'self'", 'https://geocoding-api.open-meteo.com', 'https://air-quality-api.open-meteo.com'],
     imgSrc: ["'self'", 'data:'],
     fontSrc: ["'self'"],
     objectSrc: ["'none'"],
@@ -59,10 +59,10 @@ function handleError(error, _req, res, _next) {
   return sendError(res, 500, 'INTERNAL_ERROR', 'Something went wrong. Please try again.');
 }
 
-/** Build the web app. Tests pass fake services, so they never use the network. */
-export function createApp({ config, air = createOpenMeteo(), generate, limits = {} }) {
+/** Build the web app. Tests pass a fake AI service, so they never use the network. */
+export function createApp({ config, generate, limits = {} }) {
   const ai = generate ?? createGemini({ apiKey: config.geminiApiKey, models: config.geminiModels });
-  const assistant = createAssistant({ air, generate: ai });
+  const assistant = createAssistant({ generate: ai });
   const app = express();
 
   app.disable('x-powered-by');
@@ -71,19 +71,12 @@ export function createApp({ config, air = createOpenMeteo(), generate, limits = 
   app.use(compression());
   app.get('/healthz', (_req, res) => res.json({ status: 'ok' }));
   app.use(express.static(PUBLIC_DIR, { maxAge: '5m' }));
+  app.use('/shared', express.static(SHARED_DIR, { maxAge: '5m' }));
 
   app.use('/api', createLimiter(MINUTE, limits.apiPerMinute ?? 60), (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
   });
-  app.get('/api/places', async (req, res) => {
-    const { q } = placeQuerySchema.parse(req.query);
-    res.json({ places: await air.searchPlaces(q) });
-  });
-  app.get('/api/air', async (req, res) => {
-    res.json(await air.getAir(airQuerySchema.parse(req.query)));
-  });
-
   // Protect the AI quota: a limit for each visitor, then one daily limit for everyone.
   const protectAi = [
     createLimiter(10 * MINUTE, limits.aiPerVisitor ?? 12),

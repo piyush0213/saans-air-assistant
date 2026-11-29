@@ -1,3 +1,4 @@
+import { estimateAqi } from '../../shared/aqi.js';
 import { compareCommute } from '../domain/impact.js';
 import { answerSchema, planSchema } from '../schemas.js';
 
@@ -30,17 +31,17 @@ const QUESTION_TASK = `Task: answer the visitor's question in under 150 words, u
 Explain the direct impact of the choice. If the question is not about air quality, related health precautions
 or low-emission living, say what you can help with instead.`;
 
-/** Combine trusted data and calculations with Gemini's personalised advice. */
-export function createAssistant({ air, generate }) {
-  async function buildContext({ place, lat, lon, profile }) {
-    // Readings are fetched on the server, so a browser cannot send false ones to the AI.
-    const readings = await air.getAir({ lat, lon });
+/** Combine checked readings and server calculations with Gemini's personalised advice. */
+export function createAssistant({ generate }) {
+  function buildContext({ place, air, profile }) {
+    // The server calculates the AQI itself and never accepts one from the browser.
+    const readings = { ...air, aqi: estimateAqi(air.average24h) };
     return { place, readings, profile, commuteImpact: compareCommute(profile) };
   }
 
   return {
     async createPlan(request) {
-      const context = await buildContext(request);
+      const context = buildContext(request);
       const plan = await generate({
         system: `${SAFETY_RULES}\n${PLAN_TASK}`,
         input: context,
@@ -50,7 +51,7 @@ export function createAssistant({ air, generate }) {
     },
 
     async answerQuestion(request) {
-      const context = await buildContext(request);
+      const context = buildContext(request);
       return generate({
         system: `${SAFETY_RULES}\n${QUESTION_TASK}`,
         input: { ...context, question: request.question },

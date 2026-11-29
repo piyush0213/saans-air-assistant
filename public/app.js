@@ -1,8 +1,10 @@
+import { createOpenMeteo } from '/shared/open-meteo.js';
 import { api } from './api.js';
 import { renderAir, renderAnswer, renderPlan } from './render.js';
 
 const $ = (id) => document.getElementById(id);
 const RESULT_IDS = ['air', 'profile-panel', 'plan-panel', 'ask-panel'];
+const openMeteo = createOpenMeteo();
 let selectedPlace = null;
 let lastRequest = null;
 
@@ -67,6 +69,11 @@ function readProfile(form) {
   };
 }
 
+/** Send only what the server needs. Coordinates never reach it. */
+function pickReadings({ observedAt, current, average24h, cleanestHour }) {
+  return { observedAt, current, average24h, cleanestHour };
+}
+
 function resetResults() {
   selectedPlace = null;
   lastRequest = null;
@@ -81,8 +88,8 @@ function setChoicesDisabled(disabled) {
 async function choosePlace(place) {
   setChoicesDisabled(true);
   await run($('place-form'), 'place-status', `Checking the air in ${place.label}…`, async () => {
-    const data = await api(`/api/air?${new URLSearchParams({ lat: place.lat, lon: place.lon })}`);
-    selectedPlace = place;
+    const data = await openMeteo.getAir(place);
+    selectedPlace = { label: place.label, air: pickReadings(data) };
     renderAir($('air'), place.label, data);
     $('place-results').replaceChildren();
     $('profile-panel').hidden = false;
@@ -106,7 +113,7 @@ $('place-form').addEventListener('submit', (event) => {
   resetResults();
   if (!validate(form, 'place-status')) return;
   run(form, 'place-status', 'Searching…', async () => {
-    const { places } = await api(`/api/places?${new URLSearchParams({ q: $('place').value })}`);
+    const places = await openMeteo.searchPlaces($('place').value);
     if (!places.length) throw new Error('No matching place found. Check the spelling or try a nearby city.');
     $('place-results').replaceChildren(...places.map(createPlaceButton));
     setStatus('place-status', 'Choose your place:');
@@ -118,7 +125,7 @@ $('profile-form').addEventListener('submit', (event) => {
   const form = event.currentTarget;
   if (!selectedPlace || !validate(form, 'profile-status')) return;
   const place = selectedPlace;
-  const request = { place: place.label, lat: place.lat, lon: place.lon, profile: readProfile(form) };
+  const request = { place: place.label, air: place.air, profile: readProfile(form) };
   run(form, 'profile-status', 'Gemini is creating your plan. This can take up to 45 seconds…', async () => {
     const result = await api('/api/plan', request);
     // Ignore an old plan if the visitor changed the place while waiting.

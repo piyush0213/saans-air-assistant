@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { estimateAqi, subIndex } from '../src/domain/aqi.js';
+import { estimateAqi, subIndex } from '../shared/aqi.js';
 import { compareCommute } from '../src/domain/impact.js';
-import { findCleanestHour } from '../src/domain/outdoor-window.js';
+import { findCleanestHour } from '../shared/outdoor-window.js';
 
 describe('AQI estimate', () => {
   const boundaries = [[0, 0], [30, 50], [60, 100], [90, 200], [120, 300], [250, 400], [900, 500]];

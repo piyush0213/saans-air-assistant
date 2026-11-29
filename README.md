@@ -11,11 +11,11 @@ Built for **PromptWars Virtual, Challenge 6**, with the help of AI coding tools.
 | Challenge requirement | In Saans | Code |
 | --- | --- | --- |
 | GenAI-powered assistant | Gemini creates a 24-hour plan and answers follow-up questions | `src/services/assistant.js`, `src/services/gemini.js` |
-| Help in severe smog | Current pollutants, an estimated AQI and the daytime hour with the lowest forecast PM2.5 | `src/services/open-meteo.js`, `src/domain/` |
+| Help in severe smog | Current pollutants, an estimated AQI and the daytime hour with the lowest forecast PM2.5 | `shared/` |
 | Low-emission daily routines | A timed routine built around the user's own day | `planSchema.routine` |
 | Indoor air quality hacks | Tips that suit the home, cooking fuel, purifier and budget | `planSchema.indoorHacks` |
 | Sustainable alternatives | Replacements for current habits | `planSchema.alternatives` |
-| Tailored to location | Place search, with local readings fetched for every plan and answer | `src/services/open-meteo.js` |
+| Tailored to location | Place search, with local readings used for every plan and answer | `shared/open-meteo.js` |
 | Tailored to lifestyle | Household needs, travel, home, cooking, budget and routine, in English, Hindi or Punjabi | `profileSchema` |
 | Direct impact of choices | Every action has a required impact, and the app calculates commute emissions | `planSchema`, `src/domain/impact.js` |
 
@@ -23,16 +23,17 @@ Built for **PromptWars Virtual, Challenge 6**, with the help of AI coding tools.
 
 ```mermaid
 flowchart LR
-  B[Browser] -->|place and daily routine| S[Express server]
-  S -->|checks input| S
-  S <-->|places and air estimates, cached| O[Open-Meteo]
-  S -->|air data, household details, calculated impact| G[Google Gemini]
+  B[Browser] <-->|places and air estimates, cached| O[Open-Meteo]
+  B -->|readings, place name and daily routine| S[Express server]
+  S -->|checked data, calculated AQI and commute| G[Google Gemini]
   G -->|structured JSON| V[Zod check]
   V -->|valid advice only| B
 ```
 
-1. The server fetches the air data itself, so a browser can't send false readings to the AI.
-2. Normal code calculates the AQI estimate and commute emissions. Gemini only explains the results.
+1. The browser gets readings straight from Open-Meteo. Render's shared address had reached Open-Meteo's request
+   limit, and this design also keeps map coordinates away from the Saans server.
+2. The server accepts only plausible readings, then calculates the AQI estimate and commute emissions with normal
+   code. It can't prove where readings came from, but altered ones affect only that visitor's own advice.
 3. Gemini must return JSON that matches a Zod schema. The server checks it again before showing it.
 4. If the first Gemini model is unavailable or returns an invalid answer, the server tries the second one.
 
@@ -70,7 +71,7 @@ npm run test:coverage  # tests with a coverage report
 ```
 
 The tests use Node's built-in test runner and fake services, so they need no key or network. They cover AQI
-boundaries, missing and outdated data, caching, AI output checks, the backup model, invalid input, safe errors,
+boundaries, missing and outdated data, caching, AI output checks, the backup model, invalid input, implausible readings, safe errors,
 rate limits, security headers and form labels. GitHub Actions runs `npm run check` on every push and pull request.
 The browser code has no automated tests.
 
@@ -82,14 +83,14 @@ The browser code has no automated tests.
 - AI requests have a limit for each visitor and a daily limit for the whole app. The counters reset when the server restarts.
 - Visitors see safe error messages. The app's error logs don't include request bodies.
 - Saans has no accounts, database or analytics. It doesn't save answers, but sends them to Google Gemini to create
-  advice. The form asks users not to include names or contact details.
+  advice. Place searches and approximate coordinates go to Open-Meteo. The form asks users not to include names or contact details.
 
 ## Efficiency
 
 - Place searches are cached for 24 hours and air data for 15 minutes. Both caches have a size limit.
 - Identical requests that arrive together share one lookup, and failed lookups aren't kept.
-- The faster Gemini model is tried first. Outside requests have time limits, and air-data
-  requests are retried once.
+- The faster Gemini model is tried first. Outside requests have time limits, and Open-Meteo
+  requests are retried once after a lost connection, but not after a rate limit.
 - The browser code uses no framework or build step, and the server compresses responses.
 
 ## Accessibility
@@ -116,9 +117,9 @@ The browser code has no automated tests.
 public/          Accessible browser interface
 src/app.js       Routes, security, rate limits and error handling
 src/schemas.js   Input and AI output rules
-src/domain/      AQI, lowest-PM2.5 hour and commute calculations
-src/services/    Open-Meteo, Gemini and the assistant
-src/lib/         Cache, HTTP and error helpers
+src/domain/      Commute calculations
+src/services/    Gemini and the assistant
+shared/          Open-Meteo, AQI, lowest-PM2.5 hour, cache, HTTP and error helpers
 test/            Unit and API tests
 ```
 

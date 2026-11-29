@@ -1,8 +1,8 @@
-import { estimateAqi } from '../domain/aqi.js';
-import { findCleanestHour } from '../domain/outdoor-window.js';
-import { TtlCache } from '../lib/cache.js';
-import { AppError } from '../lib/errors.js';
-import { fetchJson } from '../lib/http.js';
+import { estimateAqi } from './aqi.js';
+import { findCleanestHour } from './outdoor-window.js';
+import { TtlCache } from './cache.js';
+import { AppError } from './errors.js';
+import { fetchJson } from './http.js';
 
 const GEOCODING_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const AIR_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality';
@@ -14,11 +14,12 @@ const average = (values) => {
 };
 const roundToTenth = (value) => (Number.isFinite(value) ? Math.round(value * 10) / 10 : null);
 
-/** Open-Meteo requests only read data, so one retry after a brief failure is safe. */
+/** Retry once after a lost connection or timeout, but never when the service asks us to slow down. */
 async function fetchWithRetry(url, options) {
   try {
     return await fetchJson(url, options);
-  } catch {
+  } catch (error) {
+    if (error.code !== 'UPSTREAM_UNAVAILABLE') throw error;
     return fetchJson(url, options);
   }
 }
@@ -59,7 +60,11 @@ export function summariseAir({ current, hourly }) {
   };
 }
 
-/** Create the place and air-data service, with caches that limit repeat requests. */
+/**
+ * Create the place and air-data service, with caches that limit repeat requests.
+ * It runs in the visitor's browser: hosts that share one address between many apps
+ * can quickly reach Open-Meteo's request limit.
+ */
 export function createOpenMeteo({ fetchImpl = fetch } = {}) {
   const places = new TtlCache({ ttlMs: 24 * 60 * 60 * 1000 });
   const air = new TtlCache({ ttlMs: 15 * 60 * 1000 });
@@ -78,7 +83,7 @@ export function createOpenMeteo({ fetchImpl = fetch } = {}) {
     },
 
     getAir({ lat, lon }) {
-      // About 1 km precision is enough for the model grid and keeps exact positions out of the cache.
+      // About 1 km precision is enough for the model grid and avoids sending an exact position.
       const [latitude, longitude] = [lat.toFixed(2), lon.toFixed(2)];
       return air.getOrLoad(`${latitude},${longitude}`, async () => {
         const params = new URLSearchParams({

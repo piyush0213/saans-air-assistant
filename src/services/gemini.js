@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { AppError } from '../lib/errors.js';
-import { fetchJson } from '../lib/http.js';
+import { AppError } from '../../shared/errors.js';
+import { fetchJson } from '../../shared/http.js';
 
 const BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 const TIMEOUT_MS = 20_000;

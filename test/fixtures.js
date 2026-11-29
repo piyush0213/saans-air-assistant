@@ -11,13 +11,11 @@ export const profile = Object.freeze({
   language: 'English',
 });
 
-export const readings = Object.freeze({
+export const air = Object.freeze({
   observedAt: '2026-11-29T22:00',
-  aqi: { value: 320, category: 'Very poor', mainPollutant: 'PM2.5', tone: 'very-poor' },
   current: { pm25: 150, pm10: 220, no2: 40, ozone: 20 },
   average24h: { pm25: 146, pm10: 210 },
   cleanestHour: { time: '2026-11-30T14:00', pm25: 90 },
-  source: 'Test data',
 });
 
 const action = { action: 'Do this', why: 'It fits', impact: 'Less exposure' };
@@ -31,6 +29,6 @@ export const plan = Object.freeze({
   whenToSeekHelp: 'Get urgent help for breathing trouble.',
 });
 
-export const request = Object.freeze({ place: 'Delhi, India', lat: 28.65, lon: 77.23, profile });
+export const request = Object.freeze({ place: 'Delhi, India', air, profile });
 
 export const jsonResponse = (body, status = 200) => new Response(JSON.stringify(body), { status });

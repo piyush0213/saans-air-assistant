@@ -1,13 +1,5 @@
 import { z } from 'zod';
 
-const coordinates = {
-  lat: z.coerce.number().min(-90).max(90),
-  lon: z.coerce.number().min(-180).max(180),
-};
-
-export const placeQuerySchema = z.object({ q: z.string().trim().min(2).max(80) });
-export const airQuerySchema = z.object(coordinates);
-
 export const profileSchema = z.strictObject({
   household: z.array(z.enum(['children', 'older-adults', 'pregnancy', 'asthma', 'heart-condition'])).max(5),
   commute: z.enum(['car', 'motorbike', 'bus', 'metro', 'cycle', 'walk', 'none']),
@@ -21,10 +13,27 @@ export const profileSchema = z.strictObject({
   language: z.enum(['English', 'Hindi', 'Punjabi']),
 });
 
+const concentration = z.number().min(0).max(5000);
+const optionalConcentration = concentration.nullable();
+const localTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+
+/** Readings come from the visitor's browser, so only plausible numbers and times are accepted. */
+export const airSchema = z.strictObject({
+  observedAt: localTime,
+  current: z.strictObject({
+    pm25: optionalConcentration,
+    pm10: optionalConcentration,
+    no2: optionalConcentration,
+    ozone: optionalConcentration,
+  }),
+  average24h: z.strictObject({ pm25: optionalConcentration, pm10: optionalConcentration })
+    .refine(({ pm25, pm10 }) => pm25 !== null || pm10 !== null, 'A PM2.5 or PM10 average is required.'),
+  cleanestHour: z.strictObject({ time: localTime, pm25: concentration }).nullable(),
+});
+
 const requestFields = {
   place: z.string().trim().min(2).max(120),
-  lat: z.number().min(-90).max(90),
-  lon: z.number().min(-180).max(180),
+  air: airSchema,
   profile: profileSchema,
 };
 

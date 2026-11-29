@@ -1,6 +1,6 @@
 import { AppError } from './errors.js';
 
-/** Fetch JSON with a timeout, hiding upstream details from visitors. */
+/** Fetch JSON with a timeout, with error messages that are safe to show. */
 export async function fetchJson(url, { fetchImpl = fetch, timeoutMs = 8000, service, ...init }) {
   let response;
   try {
